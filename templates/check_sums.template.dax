@@ -1,0 +1,10 @@
+// Run before and after the change. Keep the before-result, and write the EXPECTED after-values next to it
+// (a duplicate fix changes rows/sums by a known amount; everything else must be identical).
+EVALUATE
+UNION (
+    ROW ( "check", "fact rows",        "v", COUNTROWS ( fact_sales ) ),
+    ROW ( "check", "fact distinct key", "v", DISTINCTCOUNT ( fact_sales[sale_id] ) ),
+    ROW ( "check", "sum amount",        "v", SUM ( fact_sales[amount] ) ),
+    ROW ( "check", "[Net Qty]",         "v", [Net Qty] ),
+    ROW ( "check", "[Median Daily Orders]", "v", [Median Daily Orders] )
+)

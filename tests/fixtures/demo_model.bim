@@ -1,0 +1,137 @@
+{
+ "name": "DemoSales",
+ "compatibilityLevel": 1500,
+ "model": {
+  "tables": [
+   {
+    "name": "fact_sales",
+    "columns": [
+     {
+      "name": "sale_id",
+      "dataType": "int64",
+      "sourceColumn": "sale_id"
+     },
+     {
+      "name": "date_id",
+      "dataType": "int64",
+      "sourceColumn": "date_id"
+     },
+     {
+      "name": "customer_id",
+      "dataType": "int64",
+      "sourceColumn": "customer_id"
+     },
+     {
+      "name": "amount",
+      "dataType": "int64",
+      "sourceColumn": "amount"
+     },
+     {
+      "name": "discount",
+      "dataType": "int64",
+      "sourceColumn": "discount"
+     },
+     {
+      "name": "audit_ts",
+      "dataType": "dateTime",
+      "sourceColumn": "audit_ts"
+     }
+    ],
+    "measures": [
+     {
+      "name": "Total Amount",
+      "expression": "SUM ( fact_sales[amount] )"
+     },
+     {
+      "name": "Net Amount",
+      "expression": "[Total Amount] - SUM ( fact_sales[discount] )"
+     },
+     {
+      "name": "Orders",
+      "expression": "DISTINCTCOUNT ( 'fact_sales'[sale_id] )"
+     },
+     {
+      "name": "Old Ratio",
+      "expression": "DIVIDE ( [Total Amount], 1 ) // unused"
+     }
+    ],
+    "partitions": [
+     {
+      "name": "Partition",
+      "source": {
+       "type": "m",
+       "expression": "let\n    Source = #\"SQL/dw;db\",\n    sales = Source{[Schema=\"dbo\",Item=\"fact_sales\"]}[Data]\nin\n    sales"
+      }
+     }
+    ]
+   },
+   {
+    "name": "dim_date",
+    "columns": [
+     {
+      "name": "date_id",
+      "dataType": "int64",
+      "sourceColumn": "date_id"
+     },
+     {
+      "name": "month_name",
+      "dataType": "string",
+      "sourceColumn": "month_name",
+      "sortByColumn": "month_no"
+     },
+     {
+      "name": "month_no",
+      "dataType": "int64",
+      "sourceColumn": "month_no"
+     },
+     {
+      "name": "week_name",
+      "dataType": "string",
+      "sourceColumn": "week_name"
+     },
+     {
+      "name": "DayLag",
+      "dataType": "int64",
+      "sourceColumn": "DayLag"
+     }
+    ]
+   },
+   {
+    "name": "dim_customer",
+    "columns": [
+     {
+      "name": "customer_id",
+      "dataType": "int64",
+      "sourceColumn": "customer_id"
+     },
+     {
+      "name": "segment",
+      "dataType": "string",
+      "sourceColumn": "segment"
+     },
+     {
+      "name": "email_hash",
+      "dataType": "string",
+      "sourceColumn": "email_hash"
+     }
+    ]
+   }
+  ],
+  "relationships": [
+   {
+    "name": "r1",
+    "fromTable": "fact_sales",
+    "fromColumn": "date_id",
+    "toTable": "dim_date",
+    "toColumn": "date_id"
+   },
+   {
+    "name": "r2",
+    "fromTable": "fact_sales",
+    "fromColumn": "customer_id",
+    "toTable": "dim_customer",
+    "toColumn": "customer_id"
+   }
+  ]
+ }
+}

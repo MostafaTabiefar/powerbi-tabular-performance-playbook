@@ -1,0 +1,15 @@
+{
+  "shapes": [
+    { "name": "card_total",     "query": "ROW(\"v\", {M})" },
+    { "name": "by_month",       "query": "SUMMARIZECOLUMNS(dim_date[YearMonth], \"v\", {M})" },
+    { "name": "by_day_x_attr",  "query": "SUMMARIZECOLUMNS(dim_date[Date], dim_product[category], \"v\", {M})" }
+  ],
+  "pairs": [
+    { "name": "median_daily_orders", "table": "fact_sales",
+      "orig": "MEDIANX(SUMMARIZE(fact_sales, fact_sales[date_id], \"x\", DISTINCTCOUNT(fact_sales[sale_id])), [x])",
+      "v2":   "MEDIANX(VALUES(fact_sales[date_id]), CALCULATE(DISTINCTCOUNT(fact_sales[sale_id])))" },
+    { "name": "net_qty", "table": "fact_sales",
+      "orig": "SUMX(fact_sales, IF(fact_sales[type_id] = 1, fact_sales[qty], -1 * fact_sales[qty]))",
+      "v2":   "CALCULATE(SUM(fact_sales[qty]), KEEPFILTERS(fact_sales[type_id] = 1)) - CALCULATE(SUM(fact_sales[qty]), KEEPFILTERS(fact_sales[type_id] <> 1))" }
+  ]
+}

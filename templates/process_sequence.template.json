@@ -1,0 +1,13 @@
+{
+  "sequence": {
+    "maxParallelism": 4,
+    "operations": [
+      { "refresh": { "type": "clearValues", "objects": [ { "database": "<db>", "table": "fact_sales" } ] } },
+      { "refresh": { "type": "dataOnly", "objects": [
+          { "database": "<db>", "table": "fact_sales", "partition": "fact_sales-2026 - Q1" },
+          { "database": "<db>", "table": "fact_sales", "partition": "fact_sales-2026 - Q2" }
+      ] } },
+      { "refresh": { "type": "calculate", "objects": [ { "database": "<db>" } ] } }
+    ]
+  }
+}

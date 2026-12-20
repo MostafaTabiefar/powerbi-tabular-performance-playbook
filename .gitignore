@@ -1,0 +1,11 @@
+# Exports describe a real model (names, sizes, row counts, report layouts): never commit them
+dmv/
+out/
+extracted/
+*.csv
+*.bim
+*.xmla
+*.pbix
+*.abf
+!tests/fixtures/**
+__pycache__/
