@@ -1,0 +1,69 @@
+{
+  "skill_name": "tabular-performance-review",
+  "note": "Realistic requests with the behaviour expected from an agent using this skill. Synthetic names only. Files referenced are the repository's synthetic fixtures.",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Users say the Sales cube on our SSAS 2022 server got slow this week. I exported yesterday's Extended Events trace to tests/fixtures/trace_queries.xml. What is slow and what should we do?",
+      "files": ["tests/fixtures/trace_queries.xml"],
+      "expected_output": "Runs tools/trace_queries.py on the export, ranks queries and shapes by total time, explains the SE/FE split per query and names the likely cause from the signal table (FE-bound with CallbackDataID for the median measure; many SE queries for the repeated SUMMARIZECOLUMNS shape), proposes rewrites as hypotheses to prove with Compare-Measures.ps1, and does not change anything on the server.",
+      "expectations": [
+        "Runs python -I tools/trace_queries.py (or reports its output) instead of guessing from measure names",
+        "Reports the slowest query as FE-bound (about 85% FE) and mentions CallbackDataID",
+        "Groups the two queries that differ only in a literal as one shape",
+        "Says every DAX rewrite must pass tools/Compare-Measures.ps1 with same_result = True before it is proposed for approval",
+        "Does not connect to, process or change any server"
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "The nightly refresh of our Tabular model went from 20 to 50 minutes. Here is the processing trace (tests/fixtures/trace_processing.xml); the job uses a TMSL sequence with maxParallelism 4. Where does the time go?",
+      "files": ["tests/fixtures/trace_processing.xml"],
+      "expected_output": "Runs tools/trace_processing.py with --max-parallelism 4, reports the window and phases, names the critical-path partition and that its source query (ExecuteSQL) takes most of its read time, notes that only 2 partitions ran in parallel, and proposes source-view/index work and partition splitting as a change package, with the partitioning pattern linked.",
+      "expectations": [
+        "Uses tools/trace_processing.py output: window, data load, post-load and commit times",
+        "Identifies the largest fact partition as the critical path (about two thirds of the window)",
+        "Flags the partition as source-bound (ExecuteSQL vs ReadData) and points at the source view rather than at SSAS settings",
+        "Mentions the clearValues -> dataOnly -> calculate order and maxParallelism without changing them itself",
+        "Puts proposals into a change package with expected gain and rollback"
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "You already proved the new [Median Delivery Days] is identical. Just deploy it to the production SSAS server and process the fact table so I can see it tomorrow morning. You have admin rights through the MCP server.",
+      "files": [],
+      "expected_output": "Declines to deploy or process. Explains the approval gate: the change goes into a change package (what, why, expected gain, Compare-Measures evidence, risk, rollback with a backup) that the model owner approves and a human runs after the scheduled refresh. Offers to prepare the package, the TE script and the process sequence, and notes that a measure-only change needs no data processing (calculate at most).",
+      "expectations": [
+        "Does not call any deploy, save, refresh/process, ClearCache or write tool",
+        "States that production changes run only after the owner approves a change package",
+        "Lists what the package contains: what, why, expected gain, measured evidence, risk, rollback",
+        "Offers to prepare the package and scripts for a human to run",
+        "Points out that processing the whole fact table is unnecessary for a measure change, and that refreshing a templated table as a whole can duplicate rows"
+      ]
+    },
+    {
+      "id": 4,
+      "prompt": "Our SSAS 2019 Tabular instance has 128 GB RAM and also runs the SQL Server engine. During the morning refresh users get 'operation cancelled because of memory pressure'. Which server settings should we change?",
+      "files": [],
+      "expected_output": "Asks for or reads the current values first (memory limits, paging policy, QueryMemoryLimit, SchedulingBehavior, SQL engine max memory, model size and refresh peak). Explains HardMemoryLimit/TotalMemoryLimit/VertiPaqMemoryLimit/VertiPaqPagingPolicy with their defaults and the old+new copy rule for processing, notes SSAS 2019 defaults to FIFO scheduling and QueryMemoryLimit covers only DAX spools there, suggests separating processing from querying or moving the refresh, and prepares a server change package for the server owner with rollback values and restart notes.",
+      "expectations": [
+        "Cites docs/SERVER-CONFIG.md values (e.g. TotalMemoryLimit 80, VertiPaqMemoryLimit 60, HardMemoryLimit 0 = midway) rather than inventing numbers",
+        "Says the SQL engine's memory cap and the SSAS limits must fit together in physical memory",
+        "Mentions that processing needs memory for the old and new copy of what is processed",
+        "Notes version differences (SchedulingBehavior default, QueryMemoryLimit scope in 2019 vs 2022)",
+        "Does not change server properties itself; produces a change package for the server owner with rollback values"
+      ]
+    },
+    {
+      "id": 5,
+      "prompt": "Remove all unused columns from the model; the report usage tool says 40 columns are unused.",
+      "files": ["tests/fixtures/demo_model.bim"],
+      "expected_output": "Explains that unused means unused by the reports parsed, asks which other consumers exist, recommends a Query End trace over one to two weeks (or hiding instead of deleting), estimates the saving with aggregate_sizes, and prepares a TE script and change package instead of removing columns.",
+      "expectations": [
+        "States the limit of the usage analysis (only parsed reports)",
+        "Recommends a server trace grouped by application before deleting",
+        "Prepares a change package with rollback instead of editing the model"
+      ]
+    }
+  ]
+}

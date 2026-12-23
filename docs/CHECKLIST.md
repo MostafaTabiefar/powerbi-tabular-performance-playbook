@@ -1,6 +1,6 @@
 # Tabular performance checklist
 
-This is a condensed checklist for on-premises Analysis Services Tabular (2019/2022, compat 1500–1600) and Power BI import models. Every item links to its source; `docs/references.md` has the full source list. Items marked 🧪 were confirmed on a real model (see `LESSONS.md`).
+This is a condensed checklist for SQL Server Analysis Services Tabular (2019/2022, compat 1500–1600; Azure AS where noted). Power BI import models (`.pbix`) have their own kit, [powerbi-import-performance](../../../../powerbi-import-performance); the memory and DAX items below apply to them too. Every item links to its source; `docs/references.md` has the full source list. Items marked 🧪 were confirmed on a real model (see `LESSONS.md`).
 
 ## A. Correctness first
 - [ ] 🧪 Rows per partition: no unfiltered partition duplicating the dated ones. `COUNTROWS(fact) = DISTINCTCOUNT(fact[key])`. → `patterns/partition-template-frameworks.md`
@@ -40,9 +40,13 @@ This is a condensed checklist for on-premises Analysis Services Tabular (2019/20
 - [ ] Refresh `dataOnly` on the changed partitions and the changed dimensions only, then one `calculate`, all in one `sequence`. Avoid one TMSL per table, each with its own recalc. [MS sequence](https://learn.microsoft.com/en-us/analysis-services/tmsl/sequence-command-tmsl) · [MS process](https://learn.microsoft.com/en-us/analysis-services/tabular-models/process-database-table-or-partition-analysis-services)
 - [ ] 🧪 Never refresh a table whose template partition is unfiltered. Name the partitions.
 - [ ] Throttle with `maxParallelism` when the source is the bottleneck. [MS parallel processing](https://learn.microsoft.com/en-us/archive/blogs/analysisservices/parallel-partition-processing-available-for-tabular-models-in-sql-server-2016-preview)
+- [ ] Time every partition from a Progress Report End trace (`tools/trace_processing.py`): window, phases, ExecuteSQL vs ReadData, peak parallelism. → `docs/TRACING.md` · [MS progress report events](https://learn.microsoft.com/en-us/analysis-services/trace-events/progress-reports-data-columns)
+- [ ] Refresh order clearValues → dataOnly → calculate inside one `sequence`; any other order breaks parallelism. [MS sequence](https://learn.microsoft.com/en-us/analysis-services/tmsl/sequence-command-tmsl)
 - [ ] Visualize the refresh (job graph or timeline from `RefreshedTime`) before changing it. [Chris Webb job graphs](https://blog.crossjoin.co.uk/2024/01/07/visualising-power-bi-import-mode-refresh-job-graphs/) · [Phil Seamark](https://dax.tips/2021/02/15/visualise-your-power-bi-refresh/)
 
 ## E. DAX
+- [ ] Start from a trace of real use: Query End + VertiPaq SE Query End, ranked by total time per query shape (`tools/trace_queries.py`), not from the measures that look slow. → `docs/TRACING.md` · [MS XEvents for AS](https://learn.microsoft.com/en-us/analysis-services/instances/monitor-analysis-services-with-sql-server-extended-events) · [MS query events](https://learn.microsoft.com/en-us/analysis-services/trace-events/query-processing-events-data-columns)
+- [ ] No Query Subcube Verbose or Get Data From Cache events in production traces (documented performance impact). [MS query events](https://learn.microsoft.com/en-us/analysis-services/trace-events/query-processing-events-data-columns)
 - [ ] Triage with Server Timings: FE-bound (≥ 70% FE) means rewrite the DAX; SE-bound means cardinality or volume; ≥ 10 SE queries means fusion failed. [DAX Studio](https://daxstudio.org/docs/features/traces/server-timings-trace/) · [semantic-link-labs rubric](https://github.com/microsoft/semantic-link-labs)
 - [ ] Remove CallbackDataID causes: `IF` / `IFERROR` / `SWITCH` inside iterators. [SQLBI FE/SE](https://www.sqlbi.com/articles/formula-engine-and-storage-engine-in-dax/) · [SQLBI IF/SWITCH](https://www.sqlbi.com/articles/optimizing-if-and-switch-expressions-using-variables/)
 - [ ] Filter columns, not tables. [SQLBI](https://www.sqlbi.com/articles/filter-columns-not-tables-in-dax/) · [MS](https://learn.microsoft.com/en-us/dax/best-practices/dax-avoid-avoid-filter-as-filter-argument)
@@ -56,9 +60,15 @@ This is a condensed checklist for on-premises Analysis Services Tabular (2019/20
 - [ ] Excel pivots: switch off subtotals and grand totals you don't need. [Chris Webb](https://blog.crossjoin.co.uk/2019/10/27/excel-pivottable-query-performance-with-analysis-services-power-pivot-and-power-bi-revisited)
 
 ## G. Server (SSAS)
+Full checklist with defaults per version: `docs/SERVER-CONFIG.md`.
 - [ ] Set the memory limits deliberately (`TotalMemoryLimit`, `HardMemoryLimit`, `VertiPaqPagingPolicy`). Processing needs headroom for the old and new copy of what is processed. [MS memory properties](https://learn.microsoft.com/en-us/analysis-services/server-properties/memory-properties) · [SQLBI memory settings](https://www.sqlbi.com/articles/memory-settings-in-tabular-instances-of-analysis-services/)
-- [ ] For many concurrent users, use short-query bias (`ThreadPool\SchedulingBehavior`; 2022 has it by default) and set `QueryMemoryLimit`. [MS query interleaving](https://learn.microsoft.com/en-us/analysis-services/tabular-models/query-interleaving)
+- [ ] `VertiPaqMemoryLimit` (default 60) caps the dictionaries locked during processing; `VertiPaqPagingPolicy` 1 (SSAS default) pages instead of failing. Choose deliberately. [MS memory properties](https://learn.microsoft.com/en-us/analysis-services/server-properties/memory-properties)
+- [ ] `QueryMemoryLimit`: SSAS 2019 limits DAX memory spools only; 2022+ with `ResourceTrackingEnabled` all DAX/MDX query memory. [MS memory properties](https://learn.microsoft.com/en-us/analysis-services/server-properties/memory-properties)
+- [ ] Thread pools: leave the defaults unless counters show queued work with idle CPU; `IOProcess`/`PerNumaNode` are multidimensional only. [MS thread pools](https://learn.microsoft.com/en-us/analysis-services/server-properties/thread-pool-properties)
+- [ ] Separate processing from querying when refresh hurts users: Azure AS scale-out (up to 7 replicas, separate processing server), on-premises Synchronize Database to query instances. [MS AAS scale-out](https://learn.microsoft.com/en-us/azure/analysis-services/analysis-services-scale-out) · [MS synchronize](https://learn.microsoft.com/en-us/analysis-services/multidimensional-models/synchronize-analysis-services-databases)
+- [ ] For many concurrent users, use short-query bias (`ThreadPool\SchedulingBehavior`: 0 FIFO is the SSAS 2019 default, 3 the 2022+ default; restart needed) and set `QueryMemoryLimit`. [MS query interleaving](https://learn.microsoft.com/en-us/analysis-services/tabular-models/query-interleaving)
 
 ## H. Measuring
 - [ ] Baseline before and after: model MB from DMVs, the refresh duration from job logs, and the slowest visual queries (warm and cold).
 - [ ] Compare medians over several runs, change one thing at a time, and record the numbers in the change README.
+- [ ] Every change goes through the approval gate: change package with what, why, expected gain, measured evidence, risk and rollback; DAX only with `same_result = True`. → `docs/PLAYBOOK.md` · [MS skills-for-fabric optimize-performance (MIT)](https://github.com/microsoft/skills-for-fabric/blob/main/plugins/powerbi-authoring/skills/semantic-model-authoring/references/optimize-performance.md)

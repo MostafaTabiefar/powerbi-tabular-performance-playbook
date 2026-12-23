@@ -1,14 +1,16 @@
 # Tabular performance review: the workflow
 
-A repeatable review of an Analysis Services Tabular (or Power BI import) model and the live-connected reports on top of it. Every step is read-only until the change package is approved. Each step lists the tool and the output to keep.
+A repeatable review of a SQL Server Analysis Services Tabular model (2019/2022; Azure AS where noted) and the live-connected reports on top of it. Every step is read-only until the change package is approved (see **Approval gate** below). Each step lists the tool and the output to keep.
+
+Power BI import models (`.pbix` files with their own data) have their own kit: [powerbi-import-performance](../../../../powerbi-import-performance). Most memory and DAX steps here apply to them too.
 
 ```
-0 scope ─► 1 inventory ─► 2 memory ─► 3 correctness ─► 4 usage ─► 5 DAX ─► 6 processing ─► 7 change package ─► 8 deploy + verify ─► 9 lessons
+0 scope ─► 1 inventory ─► 2 memory ─► 3 correctness ─► 4 usage ─► 5 queries + DAX ─► 6 processing ─► 6b server ─► 7 change package ─► APPROVAL ─► 8 deploy + verify ─► 9 lessons
 ```
 
 ## 0. Scope and safety
 - Get the server, the database, the reports (`.pbix` live-connected to the model) and the refresh mechanism (SQL Agent job, ETL framework, Fabric pipeline). Ask who else queries the model, such as Excel users or other reports.
-- Production rule: DMV and DAX queries are fine. Anything that changes the model (TMSL, Tabular Editor save, `ClearCache`) is prepared as a script and run only after a human approves it.
+- Production rule: DMV and DAX queries are fine. Anything that changes the model, the server or its load (TMSL, Tabular Editor save, `ClearCache`, processing, server properties, traces on a shared server) is prepared as a script and run by a human only after approval (see "Approval gate").
 - Write dates in the time zone the business uses. `TMSCHEMA_PARTITIONS.RefreshedTime` is UTC.
 
 ## 1. Inventory the model
@@ -42,8 +44,9 @@ A repeatable review of an Analysis Services Tabular (or Power BI import) model a
 - `python -I tools/report_filters.py <report.pbix> ... --model model.bim` shows, per fact table, which filter every visual applies (report, page and visual level, including visuals that read the fact through measures stored in other tables). That filter and the used columns define the fact's **source view** (`patterns/cube-source-views.md`).
 - "Unused" is only as good as the list of consumers. Before deleting columns, trace the server for a week or two (`QueryEnd` events on the database, grouped by application and user), or keep the column and only hide it.
 
-## 5. DAX
-- Rank the measures that visuals use by how suspicious they are:
+## 5. Queries and DAX
+- Find what is slow for users, not what looks slow: capture Query End + VertiPaq SE Query End for a normal busy day (`templates/xevents_query_trace.template.xmla`, approval needed on a shared server), export it and run `python -I tools/trace_queries.py <export> --out out/trace`. It ranks queries, query shapes and measures by duration with the SE/FE split and a likely cause per query. `docs/TRACING.md` has the capture, export and the signal → cause table.
+- Then rank the measures that those queries use by how suspicious they are:
   - `MEDIANX(SUMMARIZE(…, "x", …))`
   - `SUMX(fact, IF(…))`
   - `FILTER(fact, …)` as a CALCULATE argument or iterator input
@@ -53,11 +56,16 @@ A repeatable review of an Analysis Services Tabular (or Power BI import) model a
 - Use the visual grain for the test. Here, the slow medians were fine at month level and took 25 s at day × asset.
 
 ## 6. Processing
-- Rebuild the timeline of the last refresh from `RefreshedTime` per partition, then read the refresh job or ETL framework code:
+- Time the refresh: a Progress Report trace of one scheduled refresh (`templates/xevents_processing_trace.template.xmla`), then `python -I tools/trace_processing.py <export> --max-parallelism N`. It gives the window and its phases, every partition and table, the peak parallelism and hints (source-bound, critical path, serial loading, long post-load). Without a trace, rebuild the timeline from `RefreshedTime` per partition.
+- Read the refresh job or ETL framework code:
   - **what is refreshed every run**: every dimension? whole tables?
   - **how many TMSL commands**: each one adds its own recalc.
   - **how new partitions are created**: is there a template partition, and does the framework parse its M?
-- Measure durations from the job or ETL logs. Prioritize by total time per day, not per run.
+- Measure durations from the trace or the job logs. Prioritize by total time per day, not per run.
+- Processing order and parallelism: one `sequence`, clearValues → dataOnly → one calculate, `maxParallelism` set from the measured source and memory limits. Partition design: `patterns/partition-template-frameworks.md` and [tabular-model-toolkit, patterns/partitioning.md](../../../../tabular-model-toolkit/blob/main/patterns/partitioning.md).
+
+## 6b. Server
+- Record the instance's memory limits, paging policy, thread pools, `SchedulingBehavior`, `QueryMemoryLimit`, version/CU and what else runs on the host. Compare them with the model size, the refresh peak and the concurrency seen in the query trace. `docs/SERVER-CONFIG.md` is the checklist, with sources. Server changes affect every database on the instance: they go into their own change package for the server owner.
 
 ## 7. Change package
 Use the same layout every time. Fill in the templates in `templates/`.
@@ -68,10 +76,30 @@ Use the same layout every time. Fill in the templates in `templates/`.
 | `01_model_changes.csx` | Tabular Editor script with one switch per section: remove columns, encoding hints, IsAvailableInMDX, measure rewrites, optional dimension trims. It must be **idempotent**: `tools/Test-TeScript.ps1` runs it twice on the offline `.bim` and requires 0 changes on the second run |
 | `02_process.json` | One `sequence` (one transaction): `clearValues` on the changed tables → `dataOnly` on named partitions → one `calculate` |
 | `03_check_sums.dax` | Totals before and after. Write down the expected after-values up front; a known duplicate fix changes them by a known amount |
-| `README` | Findings, estimate, run order, what to change outside the model (jobs, ETL), and rollback |
+| `README.md` | From `templates/change_package.template.md`: what, why, expected gain, measured evidence, risk, rollback, run order, approval |
+
+## Approval gate
+
+Nothing in a change package runs until the owner approves it. The agent prepares; a human decides and runs.
+
+1. **One package per change** (or per group that must ship together), from `templates/change_package.template.md`: **what** (object and change), **why** (the evidence that shows the problem), **expected gain** (the metric, its measured before value and the expected after value), **measured evidence** that it is safe, **risk** (blast radius) and a **rollback** script or exact steps.
+2. **DAX changes pass `tools/Compare-Measures.ps1` first**: `same_result = True` on every query shape the visuals use, including the finest grain. No identical result, no approval request.
+3. **Model scripts pass `tools/Test-TeScript.ps1`** on the offline `.bim`: N changes, then 0.
+4. **Who approves:** the model owner for model and DAX changes; the server owner as well for server settings, traces on a shared server and processing outside the normal window.
+5. **What needs approval** (agent stops and asks):
+
+| Change | Approval |
+|---|---|
+| Measure rewrite with identical results | to deploy (testing it as `DEFINE MEASURE` needs none) |
+| Query shape: grain, filters, blank handling, formats | yes: it changes what users see |
+| Model: columns, types, encoding, relationships, partitions, roles | yes |
+| Processing, refresh, `ClearCache`, deploy, restore, synchronize | yes, and a human runs it |
+| Server properties, traces, restarts | yes, server owner |
+
+6. **Record the decision** in the package (approver, date, conditions). A rejected package stays in the review folder with the reason.
 
 ## 8. Deploy and verify
-- Run the package right after a scheduled refresh, with the next one paused.
+- After approval, a human runs the package right after a scheduled refresh, with the next one paused.
 - Re-export the DMVs: check the new encodings (`COLUMN_ENCODING` 2 = VALUE) and the total size against the estimate. Then run the check sums.
 - Re-run `Compare-Measures.ps1` or the slowest visual queries and record the before and after numbers.
 

@@ -1,0 +1,20 @@
+{
+  "_comment": [
+    "Read-only Power BI Modeling MCP server for SSAS Tabular reviews. See docs/agent-tooling.md before using it.",
+    "Pinned to v1.0.2 (2026-12-21), MIT; not @latest. Flags from the project README: --readonly blocks every write,",
+    "--compatibility Full is needed for Analysis Services databases, and PBI_MODELING_MCP_ALLOWED_CONNECTION_HOSTS",
+    "lists the only hosts the server may connect to (credentials are sent to them). Replace ssas-test.example.local",
+    "with your own host. Accept the EULA yourself (--accepteula only after you have read it). Remove this _comment key",
+    "if your MCP client rejects unknown keys. Prefer a test or side-by-side copy of the database over production."
+  ],
+  "mcpServers": {
+    "tabular-readonly": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@microsoft/powerbi-modeling-mcp@1.0.2", "--start", "--readonly", "--compatibility=Full"],
+      "env": {
+        "PBI_MODELING_MCP_ALLOWED_CONNECTION_HOSTS": "ssas-test.example.local"
+      }
+    }
+  }
+}

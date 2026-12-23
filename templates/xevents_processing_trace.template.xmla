@@ -1,0 +1,43 @@
+<!--
+  Extended Events session for refresh (processing) timing on SSAS Tabular 2016+ (also Azure AS).
+  Captures Progress Report End + Error and Command End, which is all tools/trace_processing.py needs.
+  Start it just before a scheduled refresh and stop it right after.
+
+  APPROVAL: starting a trace is a server-side change. Low overhead, but it writes files on the server and
+  must be approved by the server owner (change package, docs/PLAYBOOK.md section "Approval gate").
+  Never add Query Subcube Verbose / Get Data From Cache on production: Microsoft documents them as costly.
+
+  Fill: {SESSION} (letters, digits, _), {XEL_PATH} a folder the service account can write, e.g. D:\Traces\{SESSION}.xel
+  Run in SSMS (XMLA query window, connected to the instance). Safer alternative: SSMS > Management >
+  Extended Events > Sessions > New Session, pick the same events, then "Script" and compare with this file.
+  Stop it with the Delete block at the end (run it separately). Then: open the .xel in SSMS >
+  Extended Events > Export to > CSV File, and run tools/trace_processing.py on the CSV (docs/TRACING.md).
+  Shape follows Microsoft Learn "Monitor Analysis Services with SQL Server Extended Events".
+-->
+<Create xmlns="http://schemas.microsoft.com/analysisservices/2003/engine">
+  <ObjectDefinition>
+    <Trace>
+      <ID>{SESSION}</ID>
+      <Name>{SESSION}</Name>
+      <XEvent xmlns="http://schemas.microsoft.com/analysisservices/2011/engine/300/300">
+        <event_session name="{SESSION}" dispatchLatency="0" maxEventSize="0" maxMemory="4" memoryPartition="none"
+                       eventRetentionMode="AllowSingleEventLoss" trackCausality="true">
+          <event package="AS" name="ProgressReportEnd" />
+          <event package="AS" name="ProgressReportError" />
+          <event package="AS" name="CommandEnd" />
+          <target package="package0" name="event_file">
+            <parameter name="filename" value="{XEL_PATH}" />
+          </target>
+        </event_session>
+      </XEvent>
+    </Trace>
+  </ObjectDefinition>
+</Create>
+
+<!-- Stop and remove the session (run separately when the capture window is over):
+<Delete xmlns="http://schemas.microsoft.com/analysisservices/2003/engine">
+  <Object>
+    <TraceID>{SESSION}</TraceID>
+  </Object>
+</Delete>
+-->

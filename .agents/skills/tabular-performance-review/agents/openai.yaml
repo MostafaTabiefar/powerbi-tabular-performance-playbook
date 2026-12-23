@@ -1,0 +1,4 @@
+interface:
+  display_name: "Tabular Performance Review"
+  short_description: "Review SSAS Tabular query, refresh, memory and server evidence"
+  default_prompt: "Use $tabular-performance-review to rank slow queries and refresh steps from the trace exports, review the model export, and prepare an approval-gated change package with measured or missing evidence."

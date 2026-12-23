@@ -2,6 +2,10 @@
 
 | File | Use |
 |---|---|
+| `change_package.template.md` | The package the owner approves: what, why, expected gain, measured evidence, risk, rollback, run order, approval record. Nothing runs before the approval section is filled (`docs/PLAYBOOK.md`, "Approval gate") |
+| `xevents_query_trace.template.xmla` | Extended Events session: Query End + VertiPaq SE Query End + cache matches, for `tools/trace_queries.py`. Starting it on a shared server needs approval |
+| `xevents_processing_trace.template.xmla` | Extended Events session: Progress Report End/Error + Command End around one refresh, for `tools/trace_processing.py` |
+| `mcp_powerbi_modeling_readonly.example.json` | Power BI Modeling MCP v1.0.2, pinned, `--readonly`, `--compatibility=Full`, host allow-list (`docs/agent-tooling.md`) |
 | `te_model_changes.template.csx` | Tabular Editor script with one switch per section: A remove columns (+ `#"Removed Columns"` M step in every partition), B `EncodingHint=Value`, C `IsAvailableInMDX=false`, D measure rewrites, E optional dimension keep-lists. Fill the `CONFIG` lines. Idempotent; tolerates missing objects (logs `NOT FOUND`) |
 | `process_sequence.template.json` | One transaction: `clearValues` on changed tables → `dataOnly` on **named** partitions (never the table, if a template partition exists) → one `calculate`. Clearing is what lets a new `EncodingHint` take effect |
 | `measure_pairs.example.json` | Input for `tools/Compare-Measures.ps1`: query shapes (use the visual grains) and original/rewrite pairs |

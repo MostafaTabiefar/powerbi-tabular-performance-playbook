@@ -1,0 +1,6 @@
+﻿name,timestamp,EventSubclass,StartTime,Duration,CPUTime,SPID,DatabaseName,TextData
+QueryEnd,2026-01-05 10:00:02.400+00:00,3,2026-01-05 10:00:00.000+00:00,2400,2300,101,DemoSales,"DEFINE MEASURE fact_sales[Median Delivery Days] = MEDIANX ( SUMMARIZE ( fact_sales, fact_sales[order_id], ""d"", [Delivery Days] ), [d] )
+EVALUATE SUMMARIZECOLUMNS ( 'dim_date'[month_name], ""Median"", [Median Delivery Days] )"
+VertiPaqSEQueryEnd,2026-01-05 10:00:00.250+00:00,0,2026-01-05 10:00:00.050+00:00,200,200,101,DemoSales,SELECT ... [CallbackDataID ( ... )] FROM 'fact_sales';
+VertiPaqSEQueryEnd,2026-01-05 10:00:00.400+00:00,0,2026-01-05 10:00:00.200+00:00,200,200,101,DemoSales,"SET DC_KIND=""AUTO""; SELECT ... FROM 'fact_sales';"
+VertiPaqSEQueryEnd,2026-01-05 10:00:00.240+00:00,10,2026-01-05 10:00:00.060+00:00,180,180,101,DemoSales,"SET DC_KIND=""AUTO""; SELECT ... FROM 'fact_sales';"

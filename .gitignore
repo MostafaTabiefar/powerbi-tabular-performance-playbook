@@ -9,3 +9,10 @@ extracted/
 *.abf
 !tests/fixtures/**
 __pycache__/
+# Traces describe real queries (filter values, user names): never commit them
+traces/
+*.xel
+*.xem
+*.trc
+# templates are generic placeholders, not exports
+!templates/*.xmla
