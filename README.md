@@ -89,6 +89,14 @@ Then follow `docs/PLAYBOOK.md` steps 3–9, build the change package from `templ
 ## Privacy
 DMV exports, trace exports (`.xel`, `.trc`, their CSV/XML), `.bim`/`.xmla` scripts, `.pbix` files and report layouts describe a real model and its users. `.gitignore` keeps them out of git; keep them out of issues and posts too.
 
+## Install the agent skill
+
+```bash
+npx skills add MostafaTabiefar/powerbi-tabular-performance-playbook
+```
+
+This adds the skill to Claude Code, Codex, Cursor, Gemini CLI or another agent through the open [skills CLI](https://skills.sh). The skill uses this repository's tools and docs, so also clone the repository (`git clone https://github.com/MostafaTabiefar/powerbi-tabular-performance-playbook`) and open your agent in that folder.
+
 ## License
 Dual licensed:
 
